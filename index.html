@@ -82,7 +82,10 @@ thead th{white-space:nowrap;border-top:0;font-size:12px;color:var(--sub);font-we
 .empty{padding:28px 12px;text-align:center;color:var(--sub)}
 .note{font-size:13px;color:var(--sub);margin:16px 0 40px}
 @media(max-width:520px){.per{grid-template-columns:repeat(2,minmax(0,1fr))}.kp{grid-template-columns:repeat(2,minmax(0,1fr))}.vs{grid-template-columns:minmax(0,1fr)}.vs>div+div{border-left:0;border-top:1px solid var(--line)}th,td{padding:8px 7px}.hide-s{display:none}}
-.venue .sub{display:block;font-size:11px;color:#777;font-weight:400}
+.venue{table-layout:fixed;width:100%}
+.venue th,.venue td{padding:8px 3px!important;font-size:14px}
+.venue th:first-child,.venue td:first-child{width:52px;white-space:nowrap;padding-left:8px!important}
+.venue .sub{display:block;font-size:10px;color:#777;font-weight:400;white-space:nowrap;letter-spacing:-.02em}
 .venue .dim{color:#bbb}
 .venue td .bar{display:block;margin-left:auto}
 </style>
