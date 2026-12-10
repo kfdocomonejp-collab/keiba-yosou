@@ -123,7 +123,7 @@ thead th{white-space:nowrap;border-top:0;font-size:12px;color:var(--sub);font-we
   <div class="box"><table id="bytype"></table></div>
   <h2 id="h-mark">印別</h2>
   <div class="box"><table id="bymark"></table></div>
-  <p class="note">回収率＝払戻÷投資。買い目は全て1点100円で買ったものとして集計しています（実際の購入額とは別）。オッズは予想した時点のもの、払戻は確定値です。データ元: 地方競馬情報サイト。<span id="upd"></span></p>
+  <p class="note">回収率＝払戻÷投資。買い目は全て1点100円で買ったものとして集計しています（実際の購入額とは別）。オッズは予想した時点のもの、払戻は確定値です。データ元: 地方競馬情報サイト・JRA公式サイト。<span id="upd"></span></p>
 </main>
 <script>
 {
@@ -232,7 +232,7 @@ function periods(){
     return `<b class="${roi>=100?'ok':''}">${roi}%</b><span class="sub">${sgn(rt-st)}・${s.length}R</span><span class="bar ${roi>=100?'':'lo'}" style="width:${Math.min(100,roi/2)}%"></span>`};
   $('venue').innerHTML=names.length?`<thead><tr><th>競馬場</th>${VP.map(x=>`<th class="r">${x[0]}</th>`).join('')}</tr></thead><tbody>${names.map(n=>`<tr><td>${esc(n)}</td>${VP.map(([,a,b])=>`<td class="r n">${cell(n,a,b)}</td>`).join('')}</tr>`).join('')}</tbody>`:EMPTY;
 }
-const DIMS=[['競馬場',[]],['時間帯',['午前','午後(12-15時)','夕方(15-17時)','ナイター(17時〜)']],['レース番号',['1〜4R','5〜8R','9〜12R']],['クラス',['2歳','3歳限定','C級','B級','A級','A級・OP','準重賞','重賞','その他']],
+const DIMS=[['競馬場',[]],['中央・地方',['中央','地方']],['芝・ダート',['芝','ダート']],['時間帯',['午前','午後(12-15時)','夕方(15-17時)','ナイター(17時〜)']],['レース番号',['1〜4R','5〜8R','9〜12R']],['クラス',['新馬','未勝利','1勝クラス','2勝クラス','3勝クラス','オープン','G1','2歳','3歳限定','C級','B級','A級','A級・OP','準重賞','重賞','その他']],
   ['◎の人気',['1番人気','2〜3番人気','4番人気以下']],['頭数',['9頭以下','10〜12頭','13頭以上']],['距離',['〜1300m','1301〜1600m','1700m〜']],['馬場',['良','稍重','重','不良']],
   ['予想タイミング',['発走10分前以内','10〜30分前','30〜90分前','90分以上前']]];
 let dim='時間帯';try{dim=localStorage.getItem('kb-dim')||dim}catch(e){}
