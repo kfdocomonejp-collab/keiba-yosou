@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>競馬 予想と結果</title>
+<meta name="claude:search" content="競馬の予想と結果を記録するスマホ向けの成績表。回収率を大きく表示し、レースごとに予想の印と実際の着順を並べて比べられる。成績一覧、回収率の推移グラフ、券種別・印別・競馬場別の成績つき。競馬新聞の印と払戻掲示板のような収支ノート。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700;900&family=Inter+Tight:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 競馬場の払戻掲示板と競馬新聞の予想欄。速く読めて事務的。
+   IDEA: 1行目に「回収率」という一つの答え。その下に予想→結果の照合表。
+   PICTURE: 回収率の大数字＋100%線つきメーター、回収率の推移線、各レースの「予想｜結果」2列。
+   COLOUR and TYPE: 黒い掲示板＋電光の黄(#ffd84a)、新聞の赤印(#d7192a)。Zen Kaku Gothic New＋数字はInter Tight。
+   LAYOUT: スマホ縦1列。掲示板→日付→推移→成績一覧→レース詳細→内訳。 */
+:root{color-scheme:light dark;--bg:light-dark(#f2f1ec,#101113);--card:light-dark(#fff,#1a1b1e);--ink:light-dark(#141414,#ecebe6);--sub:light-dark(#686868,#9b9b9b);--line:light-dark(#e1dfd8,#2c2d31);--red:light-dark(#d7192a,#ff5a5f);--win:light-dark(#fff1f1,#3a1d20);--board:#121212;--lamp:#ffd84a;--bad:#ff8a8f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
+.n{font-family:"Inter Tight","Zen Kaku Gothic New",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.wrap{max-width:780px;margin:0 auto;padding:0 max(4vw,12px)}
+.board{background:var(--board);color:#f5f3ec;padding:18px 0 20px}
+.lbl{font-size:13px;opacity:.7}
+.hero{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.roi{font-size:clamp(56px,17vw,92px);font-weight:800;line-height:.95;color:var(--lamp)}
+.roi.low{color:var(--bad)}.roi small{font-size:.42em;margin-left:2px}
+.pl{font-size:22px;font-weight:700;padding-bottom:6px}.pl.m{color:var(--bad)}.pl.p{color:var(--lamp)}
+.meter{height:10px;background:#ffffff1f;border-radius:5px;margin:14px 0 4px;position:relative}
+.meter i{position:absolute;inset:0 auto 0 0;background:var(--lamp);border-radius:5px}.meter i.low{background:var(--bad)}
+.meter s{position:absolute;top:-4px;bottom:-4px;width:2px;background:#fff;left:50%}
+.mlab{position:relative;height:15px;font-size:11px;opacity:.6}.mlab span{position:absolute;top:0}.mlab span:nth-child(1){left:0}.mlab span:nth-child(2){left:50%;transform:translateX(-50%)}.mlab span:nth-child(3){right:0}
+.kp{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:14px}
+.kp div{border-top:1px solid #ffffff2e;padding-top:6px}.kp b{display:block;font-size:19px}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:12px 0;position:sticky;top:0;background:var(--bg);z-index:3}
+.tabs button{flex:none;min-height:40px;padding:0 15px;border-radius:20px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+h2{font-size:18px;margin:20px 0 8px}
+.per{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pc{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.pc h3{margin:0;font-size:13px;font-weight:700}.pc .rg{font-size:11px;color:var(--sub)}
+.pc .v{font-size:28px;font-weight:800;line-height:1.1;margin-top:4px}.pc .v.up{color:var(--red)}.pc .v small{font-size:.5em}
+.pc .pl2{font-size:15px;font-weight:700}.pc .pl2.m{color:var(--sub)}
+.pc .ct{font-size:12px;color:var(--sub)}
+.pc.all{background:var(--ink);color:var(--bg);border-color:var(--ink)}.pc.all .rg,.pc.all .ct,.pc.all .pl2.m{color:inherit;opacity:.7}.pc.all .v.up{color:var(--lamp)}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.fig{position:relative;min-height:200px;margin:6px 4px 2px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig text{fill:var(--sub);font:11px "Inter Tight",sans-serif}.fig .base{stroke:var(--sub);stroke-dasharray:3 3}
+.fig .ln{fill:none;stroke:var(--red);stroke-width:2.5}.fig .dot{fill:var(--card);stroke:var(--red);stroke-width:2}.fig .dot.h{fill:var(--red)}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:12px;padding:6px 8px;border-radius:6px;white-space:nowrap;transform:translate(-50%,-115%);z-index:2}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:8px 10px;border-top:1px solid var(--line);text-align:left;vertical-align:middle}
+thead th{white-space:nowrap;border-top:0;font-size:12px;color:var(--sub);font-weight:400}
+.r{text-align:right}
+.list tbody tr{cursor:pointer}.list tbody tr.hit{background:var(--win)}
+.list .rc b{display:block}.list .rc span{font-size:12px;color:var(--sub)}
+.res3{display:flex;gap:4px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:3px;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:13px;white-space:nowrap}
+.chip em{font-style:normal;color:var(--red);font-weight:900}
+.chip.no{color:var(--sub)}
+.ok{color:var(--red);font-weight:800}.ng{color:var(--sub)}
+.race{background:var(--card);border:1px solid var(--line);border-radius:12px;margin:0 0 12px;overflow:hidden;scroll-margin-top:70px}
+.rh{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:12px 14px 4px}
+.rh h3{margin:0;font-size:20px;line-height:1.2}.rh p{margin:2px 0 0;font-size:13px;color:var(--sub)}
+.stamp{flex:none;border:3px solid var(--red);color:var(--red);font-weight:900;padding:2px 8px;border-radius:6px;transform:rotate(-6deg);font-size:15px}
+.stamp.miss{border-color:var(--sub);color:var(--sub)}.stamp.wait{border:1px solid var(--line);color:var(--sub);transform:none;font-weight:700;font-size:13px}
+.vs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border-top:1px solid var(--line);margin-top:8px}
+.vs>div{padding:10px 14px}.vs>div+div{border-left:1px solid var(--line)}
+.vs h4{margin:0 0 6px;font-size:12px;color:var(--sub);font-weight:400}
+.row{display:flex;align-items:center;gap:8px;padding:3px 0;font-size:14px}
+.row .m{width:1.3em;color:var(--red);font-weight:900;text-align:center}
+.row .u{font-weight:800;width:1.6em;text-align:right}
+.row .f{margin-left:auto;font-size:12px;color:var(--sub)}.row .f.top{color:var(--red);font-weight:700}
+.cm{padding:0 14px 10px;font-size:13px;color:var(--sub)}
+.bets tr.hit td{color:var(--red);font-weight:700}
+.sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line);text-align:center}
+.sum div{padding:8px 4px}.sum div+div{border-left:1px solid var(--line)}.sum span{display:block;font-size:12px;color:var(--sub)}.sum b{font-size:17px}
+.dims{display:flex;gap:6px;overflow-x:auto;padding:0 0 8px}
+.dims button{flex:none;min-height:40px;padding:0 13px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+.dims button[aria-selected=true]{border-color:var(--red);color:var(--red);font-weight:700}
+.bar{display:block;height:4px;border-radius:2px;background:var(--red);margin-top:4px;opacity:.75}.bar.lo{background:var(--sub)}
+.hint{font-size:12px;color:var(--sub);margin:6px 2px 0}
+.empty{padding:28px 12px;text-align:center;color:var(--sub)}
+.note{font-size:13px;color:var(--sub);margin:16px 0 40px}
+@media(max-width:520px){.per{grid-template-columns:repeat(2,minmax(0,1fr))}.kp{grid-template-columns:repeat(2,minmax(0,1fr))}.vs{grid-template-columns:minmax(0,1fr)}.vs>div+div{border-left:0;border-top:1px solid var(--line)}th,td{padding:8px 7px}.hide-s{display:none}}
+</style>
+</head>
+<body>
+<section class="board"><div class="wrap">
+  <div class="lbl" id="scope">回収率</div>
+  <div class="hero"><div class="roi n" id="roi">—</div><div class="pl n" id="pl"></div></div>
+  <div class="meter" aria-hidden="true"><i id="bar" style="width:0"></i><s></s></div>
+  <div class="mlab n"><span>0%</span><span>100%</span><span>200%</span></div>
+  <div class="kp">
+    <div><span class="lbl">的中レース</span><b class="n" id="k1">—</b></div>
+    <div><span class="lbl">◎の複勝率</span><b class="n" id="k2">—</b></div>
+    <div><span class="lbl">投資</span><b class="n" id="k3">—</b></div>
+    <div><span class="lbl">払戻</span><b class="n" id="k4">—</b></div>
+  </div>
+</div></section>
+<main class="wrap">
+  <h2 id="h-period" style="margin-top:16px">期間別の収支と回収率</h2>
+  <div class="per" id="per"></div>
+  <nav class="tabs" id="tabs" aria-label="表示する日"></nav>
+  <h2 id="h-trend">回収率の推移</h2>
+  <div class="box"><div class="fig" id="fig"><svg id="trend" role="img" aria-label="回収率の推移"></svg><div class="tip" id="tip" hidden></div></div></div>
+  <h2 id="h-list">成績一覧</h2>
+  <div class="box"><table class="list"><thead><tr><th>レース</th><th>予想◎</th><th>結果（1〜3着）</th><th class="r">回収率</th></tr></thead><tbody id="list"></tbody></table></div>
+  <h2 id="h-races">予想と結果の詳細</h2>
+  <div id="races"></div>
+  <h2 id="h-cond">条件別の成績</h2>
+  <div class="dims" id="dims" role="tablist" aria-label="切り口"></div>
+  <div class="box"><table id="bycond"></table></div>
+  <p class="hint" id="cond-hint"></p>
+  <h2 id="h-type">券種別</h2>
+  <div class="box"><table id="bytype"></table></div>
+  <h2 id="h-mark">印別</h2>
+  <div class="box"><table id="bymark"></table></div>
+  <h2 id="h-course">競馬場別</h2>
+  <div class="box"><table id="bycourse"></table></div>
+  <p class="note">回収率＝払戻÷投資。買い目は全て1点100円で買ったものとして集計しています（実際の購入額とは別）。オッズは予想した時点のもの、払戻は確定値です。データ元: 地方競馬情報サイト。<span id="upd"></span></p>
+</main>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const yen=n=>Math.abs(n).toLocaleString('ja-JP')+'円';
+const sgn=n=>(n>0?'+':n<0?'−':'±')+yen(n);
+const pc=(a,b)=>b?Math.round(a/b*100)+'%':'—';
+const EMPTY='<tbody><tr><td class="empty">結果が確定したレースはまだありません</td></tr></tbody>';
+let D={races:[]},day=null,CUR=[];
+try{day=localStorage.getItem('kb-day')}catch(e){}
+const done=rs=>rs.filter(r=>r.status==='settled');
+const byTime=(a,b)=>(a.date+a.post).localeCompare(b.date+b.post);
+const markOf=(r,no)=>(r.picks||[]).find(p=>+p.no===+no)?.mark||'';
+
+function board(rs,label){
+  const s=done(rs),st=s.reduce((a,r)=>a+r.stake,0),rt=s.reduce((a,r)=>a+r.return,0),wait=rs.length-s.length;
+  $('scope').textContent=`${label}の回収率`+(s.length?`（確定${s.length}レース${wait?`・結果待ち${wait}`:''}）`:wait?`（結果待ち${wait}レース）`:'');
+  const roi=st?Math.round(rt/st*100):null;
+  $('roi').innerHTML=roi===null?'—':`${roi}<small>%</small>`;
+  $('roi').className='roi n'+(roi!==null&&roi<100?' low':'');
+  $('pl').textContent=st?`収支 ${sgn(rt-st)}`:'';$('pl').className='pl n '+(rt-st<0?'m':'p');
+  $('bar').style.width=(roi===null?0:Math.min(100,roi/2))+'%';$('bar').className=roi!==null&&roi<100?'low':'';
+  $('k1').textContent=s.length?`${s.filter(r=>r.return>0).length}/${s.length}`:'—';
+  const hon=s.flatMap(r=>(r.picks||[]).filter(p=>p.mark==='◎'&&/^\d+$/.test(p.fin||'')));
+  $('k2').textContent=hon.length?pc(hon.filter(p=>+p.fin<=3).length,hon.length):'—';
+  $('k3').textContent=st?yen(st):'—';$('k4').textContent=st?yen(rt):'—';
+}
+function chip(r,no,txt){const m=markOf(r,no);return `<span class="chip ${m?'':'no'}">${m?`<em>${esc(m)}</em>`:''}<span class="n">${esc(no)}</span>${txt?esc(txt):''}</span>`}
+function list(rs){
+  const s=[...rs].sort(byTime).reverse();
+  $('list').innerHTML=s.length?s.map(r=>{
+    const set=r.status==='settled',hon=(r.picks||[]).find(p=>p.mark==='◎');
+    const res=set?`<div class="res3">${r.result.top.slice(0,3).map(o=>chip(r,o.no)).join('')}</div>`:'<span class="ng">結果待ち</span>';
+    const roi=set?`<span class="${r.return>0?'ok':'ng'} n">${pc(r.return,r.stake)}</span>`:'';
+    return `<tr class="${set&&r.return>0?'hit':''}" data-go="r-${esc(r.id)}"><td class="rc"><b class="n">${esc(r.course)}${esc(r.race_no)}R</b><span class="n">${esc(r.post)}</span></td>
+      <td>${hon?`<span class="n">${esc(hon.no)}</span> ${esc(hon.name)}${hon.fin?` <span class="${+hon.fin<=3?'ok':'ng'} n">${esc(hon.fin)}着</span>`:''}`:''}</td><td>${res}</td><td class="r">${roi}</td></tr>`}).join('')
+    :'<tr><td class="empty" colspan="4">まだ予想がありません</td></tr>';
+}
+function card(r){
+  const set=r.status==='settled',st=r.bets.reduce((a,b)=>a+b.stake,0);
+  const stamp=set?(r.return>0?'<span class="stamp">的中</span>':'<span class="stamp miss">不的中</span>'):'<span class="stamp wait">結果待ち</span>';
+  const pred=(r.picks||[]).map(p=>`<div class="row"><span class="m">${esc(p.mark)}</span><span class="u n">${esc(p.no)}</span><span>${esc(p.name)}</span>${p.fin?`<span class="f n ${+p.fin<=3?'top':''}">${esc(p.fin)}着</span>`:`<span class="f n">${p.odds?esc(p.odds)+'倍':''}</span>`}</div>`).join('');
+  const res=set?r.result.top.slice(0,5).map(o=>`<div class="row"><span class="m">${esc(markOf(r,o.no))}</span><span class="u n">${esc(o.no)}</span><span>${esc(o.name)}</span><span class="f n ${+o.fin<=3?'top':''}">${esc(o.fin)}着・${esc(o.pop)}人</span></div>`).join('')
+             :'<div class="row ng">レース後に着順が入ります</div>';
+  const rows=r.bets.map(b=>`<tr class="${b.hit?'hit':''}"><td>${esc(b.type)}</td><td class="n">${esc(b.combo)}</td><td class="r n">${b.odds?esc(b.odds)+'倍':''}</td><td class="r n">${set?(b.hit?yen(b.payout):'—'):''}</td></tr>`).join('');
+  const sum=set?`<div class="sum"><div><span>投資</span><b class="n">${yen(r.stake)}</b></div><div><span>払戻</span><b class="n">${yen(r.return)}</b></div><div><span>回収率</span><b class="n ${r.return>0?'ok':''}">${pc(r.return,r.stake)}</b></div></div>`
+               :`<div class="sum"><div><span>投資予定</span><b class="n">${yen(st)}</b></div><div><span>点数</span><b class="n">${r.bets.length}点</b></div><div><span>回収率</span><b class="n">—</b></div></div>`;
+  return `<article class="race" id="r-${esc(r.id)}"><div class="rh"><div><h3 class="n">${esc(r.course)} ${esc(r.race_no)}R <span style="font-size:14px;font-weight:400">${esc(r.post)}</span></h3><p>${esc(r.name)}・${esc(r.cond)}</p></div>${stamp}</div>
+   <div class="vs"><div><h4>予想</h4>${pred}</div><div><h4>結果</h4>${res}</div></div>
+   ${r.comment?`<div class="cm">${esc(r.comment)}</div>`:''}
+   <table class="bets"><thead><tr><th>券種</th><th>買い目</th><th class="r">オッズ</th><th class="r">払戻</th></tr></thead><tbody>${rows}</tbody></table>${sum}</article>`;
+}
+function trend(){
+  const s=$('trend'),W=s.clientWidth,H=s.clientHeight;if(!W)return;
+  const pts=[];let st=0,rt=0;
+  done(CUR).sort(byTime).forEach(r=>{st+=r.stake;rt+=r.return;pts.push({v:rt/st*100,r,pl:rt-st})});
+  if(!pts.length){s.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle" style="font-size:14px">結果が確定すると、ここに推移が出ます</text>`;return}
+  const mx=Math.max(150,...pts.map(p=>p.v))*1.08,L=40,R=12,T=12,B=22;
+  const X=i=>L+(pts.length===1?(W-L-R)/2:i*(W-L-R)/(pts.length-1)),Y=v=>T+(1-v/mx)*(H-T-B);
+  const xs=pts.map((p,i)=>X(i)),ys=pts.map(p=>Y(p.v));
+  const ticks=[0,100,mx>260?200:null].filter(v=>v!==null);
+  s.innerHTML=ticks.map(v=>`<text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${v}%</text>`).join('')+
+    `<line class="base" x1="${L}" x2="${W-R}" y1="${Y(100)}" y2="${Y(100)}"/>`+
+    `<path class="ln" d="${xs.map((x,i)=>`${i?'L':'M'}${x.toFixed(1)},${ys[i].toFixed(1)}`).join('')}"/>`+
+    xs.map((x,i)=>`<circle class="dot ${pts[i].r.return>0?'h':''}" cx="${x.toFixed(1)}" cy="${ys[i].toFixed(1)}" r="${pts.length>40?2.5:4.5}"/>`).join('')+
+    `<text x="${L}" y="${H-5}">${esc(pts[0].r.date.slice(5))}</text><text x="${W-R}" y="${H-5}" text-anchor="end">${pts.length}レース目</text>`;
+  s.onpointermove=e=>{const b=s.getBoundingClientRect(),m=e.clientX-b.left;let k=0;xs.forEach((x,i)=>{if(Math.abs(x-m)<Math.abs(xs[k]-m))k=i});
+    const p=pts[k],t=$('tip');t.hidden=false;t.textContent=`${p.r.course}${p.r.race_no}R後　回収率${Math.round(p.v)}%（${sgn(p.pl)}）`;
+    t.style.left=Math.min(Math.max(xs[k],110),W-110)+'px';t.style.top=ys[k]+'px'};
+  s.onpointerleave=()=>{$('tip').hidden=true};
+}
+const trendRO=new ResizeObserver(trend);trendRO.observe($('trend'));
+function table(el,head,rows){$(el).innerHTML=rows.length?`<thead><tr>${head.map((h,i)=>`<th class="${i?'r':''}">${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map((c,i)=>`<td class="${i?'r n':''}">${c}</td>`).join('')}</tr>`).join('')}</tbody>`:EMPTY}
+function breakdown(rs){
+  const s=done(rs),T={},C={},M={};
+  s.forEach(r=>{r.bets.forEach(b=>{const t=T[b.type]??={n:0,h:0,st:0,rt:0};t.n++;t.h+=b.hit?1:0;t.st+=b.stake;t.rt+=b.payout||0});
+    const c=C[r.course]??={n:0,h:0,st:0,rt:0};c.n++;c.h+=r.return>0;c.st+=r.stake;c.rt+=r.return;
+    (r.picks||[]).forEach(p=>{if(!/^\d+$/.test(p.fin||''))return;const m=M[p.mark]??={n:0,w:0,b:0,t:0};m.n++;m.w+=+p.fin===1;m.b+=+p.fin<=2;m.t+=+p.fin<=3})});
+  table('bytype',['券種','的中','投資','払戻','回収率'],Object.entries(T).map(([k,t])=>[esc(k),`${t.h}/${t.n}`,yen(t.st),yen(t.rt),`<b class="${t.rt>=t.st?'ok':''}">${pc(t.rt,t.st)}</b>`]));
+  const ord=['◎','○','▲','△','×','☆'];
+  table('bymark',['印','頭数','勝率','連対率','複勝率'],Object.entries(M).sort((a,b)=>ord.indexOf(a[0])-ord.indexOf(b[0])).map(([k,m])=>[`<span class="ok">${esc(k)}</span>`,m.n,pc(m.w,m.n),pc(m.b,m.n),pc(m.t,m.n)]));
+  table('bycourse',['競馬場','的中','収支','回収率'],Object.entries(C).map(([k,c])=>[esc(k),`${c.h}/${c.n}`,sgn(c.rt-c.st),`<b class="${c.rt>=c.st?'ok':''}">${pc(c.rt,c.st)}</b>`]));
+}
+const pd=s=>{const [y,m,d]=s.split('/').map(Number);return new Date(y,m-1,d)};
+const fmt=d=>`${d.getMonth()+1}/${d.getDate()}`;
+function periods(){
+  const t=new Date();t.setHours(0,0,0,0);
+  const add=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+  const wk=add(t,-((t.getDay()+6)%7));
+  const mo=new Date(t.getFullYear(),t.getMonth(),1);
+  const m1=new Date(t);m1.setMonth(m1.getMonth()-1);const m3=new Date(t);m3.setMonth(m3.getMonth()-3);
+  const P=[['今日',t,t,fmt(t)],['今週',wk,t,`${fmt(wk)}〜（月曜から）`],['今月',mo,t,`${t.getMonth()+1}月1日〜`],
+           ['直近1ヶ月',add(m1,1),t,`${fmt(add(m1,1))}〜`],['直近3ヶ月',add(m3,1),t,`${fmt(add(m3,1))}〜`],['全累計',null,null,'記録開始から']];
+  $('per').innerHTML=P.map(([nm,a,b,rg])=>{
+    const s=done(D.races).filter(r=>{if(!a)return true;const d=pd(r.date);return d>=a&&d<=b});
+    const st=s.reduce((x,r)=>x+r.stake,0),rt=s.reduce((x,r)=>x+r.return,0);
+    const v=st?`<div class="v n ${rt>=st?'up':''}">${Math.round(rt/st*100)}<small>%</small></div><div class="pl2 n ${rt<st?'m':''}">${sgn(rt-st)}</div><div class="ct n">${s.length}レース・的中${s.filter(r=>r.return>0).length}</div>`
+               :'<div class="v n">—</div><div class="ct">確定レースなし</div>';
+    return `<div class="pc ${a?'':'all'}" id="per-${a?nm:'all'}"><h3>${nm}</h3><div class="rg">${esc(rg)}</div>${v}</div>`}).join('');
+}
+const DIMS=[['時間帯',['午前','午後(12-15時)','夕方(15-17時)','ナイター(17時〜)']],['レース番号',['1〜4R','5〜8R','9〜12R']],['クラス',['2歳','3歳限定','C級','B級','A級','A級・OP','準重賞','重賞','その他']],
+  ['◎の人気',['1番人気','2〜3番人気','4番人気以下']],['頭数',['9頭以下','10〜12頭','13頭以上']],['距離',['〜1300m','1301〜1600m','1700m〜']],['馬場',['良','稍重','重','不良']],
+  ['予想タイミング',['発走10分前以内','10〜30分前','30〜90分前','90分以上前']]];
+let dim='時間帯';try{dim=localStorage.getItem('kb-dim')||dim}catch(e){}
+function cond(rs){
+  if(!DIMS.some(d=>d[0]===dim))dim=DIMS[0][0];
+  $('dims').innerHTML=DIMS.map(([k])=>`<button role="tab" data-k="${esc(k)}" aria-selected="${k===dim}">${esc(k)}</button>`).join('');
+  const order=DIMS.find(d=>d[0]===dim)[1],G={};
+  done(rs).forEach(r=>{const v=r.meta?.[dim];if(!v)return;const g=G[v]??={n:0,h:0,st:0,rt:0};g.n++;g.h+=r.return>0;g.st+=r.stake;g.rt+=r.return});
+  const keys=Object.keys(G).sort((a,b)=>(order.indexOf(a)+99)%99-(order.indexOf(b)+99)%99);
+  table('bycond',[esc(dim),'レース','的中','収支','回収率'],keys.map(k=>{const g=G[k],roi=g.st?g.rt/g.st*100:0;
+    return [esc(k),g.n,`${g.h}/${g.n}`,sgn(g.rt-g.st),`<b class="${roi>=100?'ok':''}">${Math.round(roi)}%</b><span class="bar ${roi>=100?'':'lo'}" style="width:${Math.min(100,roi/2)}%"></span>`]}));
+  const mn=keys.length?Math.min(...keys.map(k=>G[k].n)):0;
+  $('cond-hint').textContent=keys.length?(mn<50?`※まだ件数が少なく偶然の影響が大きい段階です（1区分50レース以上が目安）。`:''):'';
+}
+function render(){
+  const days=[...new Set(D.races.map(r=>r.date))].sort().reverse();
+  if(day!=='all'&&!days.includes(day))day=days[0]||'all';
+  $('tabs').innerHTML=[...days.map(d=>`<button data-d="${esc(d)}" aria-pressed="${d===day}">${esc(d.slice(5).replace('/','月'))}日</button>`),`<button data-d="all" aria-pressed="${day==='all'}">通算</button>`].join('');
+  const rs=day==='all'?D.races:D.races.filter(r=>r.date===day);
+  board(rs,day==='all'?'通算':day.slice(5).replace('/','月')+'日');
+  periods();CUR=rs;trend();list(rs);
+  $('races').innerHTML=rs.length?[...rs].sort(byTime).reverse().map(card).join(''):'<p class="empty">まだ予想がありません</p>';
+  breakdown(rs);cond(rs);
+  if(D.updated)$('upd').textContent=' 最終更新: '+D.updated.replace('T',' ').slice(0,16);
+}
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;day=b.dataset.d;try{localStorage.setItem('kb-day',day)}catch(_){}render()});
+$('dims').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;dim=b.dataset.k;try{localStorage.setItem('kb-dim',dim)}catch(_){}cond(CUR)});
+$('list').addEventListener('click',e=>{const tr=e.target.closest('tr[data-go]');if(tr)$(tr.dataset.go)?.scrollIntoView({behavior:'smooth'})});
+fetch('data.json',{cache:'no-store'}).then(r=>r.json()).then(j=>{D=j;render()}).catch(()=>{$('scope').textContent='データを読み込めませんでした'});
+}
+</script>
+</body>
+</html>
