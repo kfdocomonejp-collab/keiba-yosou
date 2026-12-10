@@ -82,6 +82,9 @@ thead th{white-space:nowrap;border-top:0;font-size:12px;color:var(--sub);font-we
 .empty{padding:28px 12px;text-align:center;color:var(--sub)}
 .note{font-size:13px;color:var(--sub);margin:16px 0 40px}
 @media(max-width:520px){.per{grid-template-columns:repeat(2,minmax(0,1fr))}.kp{grid-template-columns:repeat(2,minmax(0,1fr))}.vs{grid-template-columns:minmax(0,1fr)}.vs>div+div{border-left:0;border-top:1px solid var(--line)}th,td{padding:8px 7px}.hide-s{display:none}}
+.venue .sub{display:block;font-size:11px;color:#777;font-weight:400}
+.venue .dim{color:#bbb}
+.venue td .bar{display:block;margin-left:auto}
 </style>
 </head>
 <body>
@@ -100,6 +103,8 @@ thead th{white-space:nowrap;border-top:0;font-size:12px;color:var(--sub);font-we
 <main class="wrap">
   <h2 id="h-period" style="margin-top:16px">期間別の収支と回収率</h2>
   <div class="per" id="per"></div>
+  <h2 id="h-venue">競馬場別の回収率</h2>
+  <div class="box"><table class="venue" id="venue"></table></div>
   <nav class="tabs" id="tabs" aria-label="表示する日"></nav>
   <h2 id="h-trend">回収率の推移</h2>
   <div class="box"><div class="fig" id="fig"><svg id="trend" role="img" aria-label="回収率の推移"></svg><div class="tip" id="tip" hidden></div></div></div>
@@ -115,8 +120,6 @@ thead th{white-space:nowrap;border-top:0;font-size:12px;color:var(--sub);font-we
   <div class="box"><table id="bytype"></table></div>
   <h2 id="h-mark">印別</h2>
   <div class="box"><table id="bymark"></table></div>
-  <h2 id="h-course">競馬場別</h2>
-  <div class="box"><table id="bycourse"></table></div>
   <p class="note">回収率＝払戻÷投資。買い目は全て1点100円で買ったものとして集計しています（実際の購入額とは別）。オッズは予想した時点のもの、払戻は確定値です。データ元: 地方競馬情報サイト。<span id="upd"></span></p>
 </main>
 <script>
@@ -200,7 +203,6 @@ function breakdown(rs){
   table('bytype',['券種','的中','投資','払戻','回収率'],Object.entries(T).map(([k,t])=>[esc(k),`${t.h}/${t.n}`,yen(t.st),yen(t.rt),`<b class="${t.rt>=t.st?'ok':''}">${pc(t.rt,t.st)}</b>`]));
   const ord=['◎','○','▲','△','×','☆'];
   table('bymark',['印','頭数','勝率','連対率','複勝率'],Object.entries(M).sort((a,b)=>ord.indexOf(a[0])-ord.indexOf(b[0])).map(([k,m])=>[`<span class="ok">${esc(k)}</span>`,m.n,pc(m.w,m.n),pc(m.b,m.n),pc(m.t,m.n)]));
-  table('bycourse',['競馬場','的中','収支','回収率'],Object.entries(C).map(([k,c])=>[esc(k),`${c.h}/${c.n}`,sgn(c.rt-c.st),`<b class="${c.rt>=c.st?'ok':''}">${pc(c.rt,c.st)}</b>`]));
 }
 const pd=s=>{const [y,m,d]=s.split('/').map(Number);return new Date(y,m-1,d)};
 const fmt=d=>`${d.getMonth()+1}/${d.getDate()}`;
@@ -218,8 +220,16 @@ function periods(){
     const v=st?`<div class="v n ${rt>=st?'up':''}">${Math.round(rt/st*100)}<small>%</small></div><div class="pl2 n ${rt<st?'m':''}">${sgn(rt-st)}</div><div class="ct n">${s.length}レース・的中${s.filter(r=>r.return>0).length}</div>`
                :'<div class="v n">—</div><div class="ct">確定レースなし</div>';
     return `<div class="pc ${a?'':'all'}" id="per-${a?nm:'all'}"><h3>${nm}</h3><div class="rg">${esc(rg)}</div>${v}</div>`}).join('');
+  const VP=P.filter(x=>['今日','今週','今月','全累計'].includes(x[0]));
+  const all=done(D.races),names=[...new Set(all.map(r=>r.course))];
+  const cnt=n=>all.filter(r=>r.course===n).length;names.sort((a,b)=>cnt(b)-cnt(a));
+  const cell=(n,a,b)=>{const s=all.filter(r=>r.course===n&&(!a||(pd(r.date)>=a&&pd(r.date)<=b)));
+    if(!s.length)return '<span class="dim">—</span>';
+    const st=s.reduce((x,r)=>x+r.stake,0),rt=s.reduce((x,r)=>x+r.return,0),roi=Math.round(rt/st*100);
+    return `<b class="${roi>=100?'ok':''}">${roi}%</b><span class="sub">${sgn(rt-st)}・${s.length}R</span><span class="bar ${roi>=100?'':'lo'}" style="width:${Math.min(100,roi/2)}%"></span>`};
+  $('venue').innerHTML=names.length?`<thead><tr><th>競馬場</th>${VP.map(x=>`<th class="r">${x[0]}</th>`).join('')}</tr></thead><tbody>${names.map(n=>`<tr><td>${esc(n)}</td>${VP.map(([,a,b])=>`<td class="r n">${cell(n,a,b)}</td>`).join('')}</tr>`).join('')}</tbody>`:EMPTY;
 }
-const DIMS=[['時間帯',['午前','午後(12-15時)','夕方(15-17時)','ナイター(17時〜)']],['レース番号',['1〜4R','5〜8R','9〜12R']],['クラス',['2歳','3歳限定','C級','B級','A級','A級・OP','準重賞','重賞','その他']],
+const DIMS=[['競馬場',[]],['時間帯',['午前','午後(12-15時)','夕方(15-17時)','ナイター(17時〜)']],['レース番号',['1〜4R','5〜8R','9〜12R']],['クラス',['2歳','3歳限定','C級','B級','A級','A級・OP','準重賞','重賞','その他']],
   ['◎の人気',['1番人気','2〜3番人気','4番人気以下']],['頭数',['9頭以下','10〜12頭','13頭以上']],['距離',['〜1300m','1301〜1600m','1700m〜']],['馬場',['良','稍重','重','不良']],
   ['予想タイミング',['発走10分前以内','10〜30分前','30〜90分前','90分以上前']]];
 let dim='時間帯';try{dim=localStorage.getItem('kb-dim')||dim}catch(e){}
@@ -227,7 +237,7 @@ function cond(rs){
   if(!DIMS.some(d=>d[0]===dim))dim=DIMS[0][0];
   $('dims').innerHTML=DIMS.map(([k])=>`<button role="tab" data-k="${esc(k)}" aria-selected="${k===dim}">${esc(k)}</button>`).join('');
   const order=DIMS.find(d=>d[0]===dim)[1],G={};
-  done(rs).forEach(r=>{const v=r.meta?.[dim];if(!v)return;const g=G[v]??={n:0,h:0,st:0,rt:0};g.n++;g.h+=r.return>0;g.st+=r.stake;g.rt+=r.return});
+  done(rs).forEach(r=>{const v=dim==='競馬場'?r.course:r.meta?.[dim];if(!v)return;const g=G[v]??={n:0,h:0,st:0,rt:0};g.n++;g.h+=r.return>0;g.st+=r.stake;g.rt+=r.return});
   const keys=Object.keys(G).sort((a,b)=>(order.indexOf(a)+99)%99-(order.indexOf(b)+99)%99);
   table('bycond',[esc(dim),'レース','的中','収支','回収率'],keys.map(k=>{const g=G[k],roi=g.st?g.rt/g.st*100:0;
     return [esc(k),g.n,`${g.h}/${g.n}`,sgn(g.rt-g.st),`<b class="${roi>=100?'ok':''}">${Math.round(roi)}%</b><span class="bar ${roi>=100?'':'lo'}" style="width:${Math.min(100,roi/2)}%"></span>`]}));
