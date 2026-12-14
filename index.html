@@ -114,6 +114,7 @@ tr.skip td{color:var(--sub);background:light-dark(#f7f6f2,#16171a)}.skipb{displa
   <h2 id="h-trend">回収率の推移</h2>
   <div class="box"><div class="fig" id="fig"><svg id="trend" role="img" aria-label="回収率の推移"></svg><div class="tip" id="tip" hidden></div></div></div>
   <h2 id="h-list">成績一覧</h2>
+  <p class="hint" id="skipsum"></p>
   <div class="box"><table class="list"><thead><tr><th>レース</th><th>予想◎</th><th>結果（1〜3着）</th><th class="r">回収率</th></tr></thead><tbody id="list"></tbody></table></div>
   <h2 id="h-races">予想と結果の詳細</h2>
   <div id="races"></div>
@@ -155,12 +156,23 @@ function board(rs,label){
   $('k3').textContent=st?yen(st):'—';$('k4').textContent=st?yen(rt):'—';
 }
 function chip(r,no,txt){const m=markOf(r,no);return `<span class="chip ${m?'':'no'}">${m?`<em>${esc(m)}</em>`:''}<span class="n">${esc(no)}</span>${txt?esc(txt):''}</span>`}
-const skRow=k=>`<tr class="skip" data-go="r-${esc(k.id)}"><td class="rc"><b class="n">${esc(k.course)}${esc(k.race_no)}R</b><span class="n">${esc(k.post)}</span></td>
-  <td><span class="skipb">見送り</span></td><td>${k.result?`<div class="res3">${k.result.top.map(o=>`<span class="chip no"><span class="n">${esc(o.no)}</span>${o.pop?`<small>(${esc(o.pop)}人)</small>`:''}</span>`).join('')}</div>`:'<span class="ng">結果待ち</span>'}</td><td class="r">—</td></tr>`;
+const skRow=k=>{const hon=(k.picks||[]).find(p=>p.mark==='◎');
+  return `<tr class="skip" data-go="r-${esc(k.id)}"><td class="rc"><b class="n">${esc(k.course)}${esc(k.race_no)}R</b><span class="n">${esc(k.post)}</span></td>
+  <td><span class="skipb">見送り</span>${hon?` <span class="n">${esc(hon.no)}</span> ${esc(hon.name)}${hon.fin?` <span class="n">${esc(hon.fin)}${/^\d+$/.test(hon.fin)?'着':''}</span>`:''}`:''}</td>
+  <td>${k.result?`<div class="res3">${k.result.top.map(o=>{const m=markOf(k,o.no);return `<span class="chip no">${m?`<em>${esc(m)}</em>`:''}<span class="n">${esc(o.no)}</span>${o.pop?`<small>(${esc(o.pop)}人)</small>`:''}</span>`}).join('')}</div>`:'<span class="ng">結果待ち</span>'}</td>
+  <td class="r">${k.stake&&k.result?`<span class="n">仮${pc(k.return,k.stake)}</span>`:'—'}</td></tr>`};
 const skCard=k=>{const pays=Object.entries(k.result?.pays||{}).flatMap(([t,o])=>Object.entries(o).map(([c,y])=>`${esc(t)} ${esc(c)} ${yen(y)}`)).join('　');
-  return `<article class="race skip" id="r-${esc(k.id)}"><div class="rh"><div><h3 class="n">${esc(k.course)} ${esc(k.race_no)}R <span style="font-size:14px;font-weight:400">${esc(k.post)}</span></h3><p>${esc(k.name)}</p></div><span class="stamp wait">見送り</span></div>
-   <div class="cm">${esc(k.reason.replace(/^見送り/,'見送りの理由'))}<br>このレースは予想・買い目なし（回収率の集計にも入りません）。</div>
-   ${k.result?`<div class="cm">結果: ${k.result.top.map(o=>`${esc(o.fin)}着 ${esc(o.no)} ${esc(o.name)}（${esc(o.pop)}番人気）`).join('　')}${pays?`<br>${pays}`:''}</div>`:''}</article>`};
+  const pred=(k.picks||[]).map(p=>`<div class="row"><span class="m">${esc(p.mark)}</span><span class="u n">${esc(p.no)}</span><span>${esc(p.name)}</span><span class="f n ${+p.fin<=3?'top':''}">${p.fin?esc(p.fin)+(/^\d+$/.test(p.fin)?'着':''):(p.odds?esc(p.odds)+'倍':'')}</span></div>`).join('');
+  const rows=(k.bets||[]).map(b=>`<tr class="${b.hit?'hit':''}"><td>${esc(b.type)}</td><td class="n">${esc(b.combo)}</td><td class="r n">${b.odds?esc(b.odds)+'倍':''}</td><td class="r n">${k.result?(b.hit?yen(b.payout):'—'):''}</td></tr>`).join('');
+  const sum=k.stake?(k.result?`<div class="sum"><div><span>仮の投資</span><b class="n">${yen(k.stake)}</b></div><div><span>仮の払戻</span><b class="n">${yen(k.return)}</b></div><div><span>仮の回収率</span><b class="n ${k.return>=k.stake?'ok':''}">${pc(k.return,k.stake)}</b></div></div>`
+      :`<div class="sum"><div><span>仮の投資</span><b class="n">${yen(k.stake)}</b></div><div><span>点数</span><b class="n">${k.bets.length}点</b></div><div><span>仮の回収率</span><b class="n">—</b></div></div>`):'';
+  return `<article class="race skip" id="r-${esc(k.id)}"><div class="rh"><div><h3 class="n">${esc(k.course)} ${esc(k.race_no)}R <span style="font-size:14px;font-weight:400">${esc(k.post)}</span></h3><p>${esc(k.name)}${k.cond?'・'+esc(k.cond):''}</p></div><span class="stamp wait">見送り</span></div>
+   <div class="cm">${esc(k.reason.replace(/^見送り/,'見送りの理由'))}<br>${k.stake?'下の印と買い目は「もし買っていたら」の記録です（実際には買わず、回収率の集計にも入りません）。':'このレースは印を付ける前に見送りました（回収率の集計にも入りません）。'}</div>
+   ${pred?`<div class="vs"><div><h4>印（見送り時）</h4>${pred}</div><div><h4>結果</h4>${k.result?k.result.top.map(o=>`<div class="row"><span class="m">${esc(markOf(k,o.no))}</span><span class="u n">${esc(o.no)}</span><span>${esc(o.name)}</span><span class="f n top">${esc(o.fin)}着・${esc(o.pop)}人</span></div>`).join(''):'<div class="row ng">レース後に着順が入ります</div>'}</div></div>`
+        :(k.result?`<div class="cm">結果: ${k.result.top.map(o=>`${esc(o.fin)}着 ${esc(o.no)} ${esc(o.name)}（${esc(o.pop)}番人気）`).join('　')}${pays?`<br>${pays}`:''}</div>`:'')}
+   ${rows?`<table class="bets"><thead><tr><th>券種</th><th>仮の買い目</th><th class="r">オッズ</th><th class="r">払戻</th></tr></thead><tbody>${rows}</tbody></table>${sum}`:''}</article>`};
+function skSum(){const s=SK.filter(k=>k.stake&&k.result),st=s.reduce((a,k)=>a+k.stake,0),rt=s.reduce((a,k)=>a+k.return,0);
+  $('skipsum').innerHTML=SK.length?`見送り ${SK.length}レース`+(s.length?`／印を付けて見送った${s.length}レースを買っていたら：投資${yen(st)}・払戻${yen(rt)}・<b class="n">仮の回収率 ${pc(rt,st)}</b>（${sgn(rt-st)}）`:'')+'。本集計には入りません。':''}
 function list(rs){
   const s=[...rs,...SK.map(k=>({...k,_skip:1}))].sort(byTime).reverse();
   $('list').innerHTML=s.length?s.map(r=>{if(r._skip)return skRow(r);
@@ -262,7 +274,7 @@ function render(){
   const rs=day==='all'?D.races:D.races.filter(r=>r.date===day);
   board(rs,day==='all'?'通算':day.slice(5).replace('/','月')+'日');
   SK=(D.skips||[]).filter(k=>day==='all'||k.date===day);
-  periods();CUR=rs;trend();list(rs);
+  periods();CUR=rs;trend();list(rs);skSum();
   $('races').innerHTML=rs.length+SK.length?[...rs,...SK.map(k=>({...k,_skip:1}))].sort(byTime).reverse().map(r=>r._skip?skCard(r):card(r)).join(''):'<p class="empty">まだ予想がありません</p>';
   breakdown(rs);cond(rs);
   if(D.updated)$('upd').textContent=' 最終更新: '+D.updated.replace('T',' ').slice(0,16);
