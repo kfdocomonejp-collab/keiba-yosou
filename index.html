@@ -57,6 +57,8 @@ thead th{white-space:nowrap;border-top:0;font-size:12px;color:var(--sub);font-we
 .chip{display:inline-flex;align-items:center;gap:3px;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:13px;white-space:nowrap}
 .chip em{font-style:normal;color:var(--red);font-weight:900}
 .chip.no{color:var(--sub)}
+tr.skip td{color:var(--sub);background:light-dark(#f7f6f2,#16171a)}.skipb{display:inline-block;border:1px solid var(--sub);color:var(--sub);border-radius:4px;padding:0 5px;font-size:12px;font-weight:700}
+.race.skip{opacity:.85}.race.skip .cm{color:var(--sub)}
 .ok{color:var(--red);font-weight:800}.ng{color:var(--sub)}
 .race{background:var(--card);border:1px solid var(--line);border-radius:12px;margin:0 0 12px;overflow:hidden;scroll-margin-top:70px}
 .rh{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:12px 14px 4px}
@@ -133,7 +135,7 @@ const yen=n=>Math.abs(n).toLocaleString('ja-JP')+'円';
 const sgn=n=>(n>0?'+':n<0?'−':'±')+yen(n);
 const pc=(a,b)=>b?Math.round(a/b*100)+'%':'—';
 const EMPTY='<tbody><tr><td class="empty">結果が確定したレースはまだありません</td></tr></tbody>';
-let D={races:[]},day=null,CUR=[];
+let D={races:[],skips:[]},day=null,CUR=[],SK=[];
 try{day=localStorage.getItem('kb-day')}catch(e){}
 const done=rs=>rs.filter(r=>r.status==='settled');
 const byTime=(a,b)=>(a.date+a.post).localeCompare(b.date+b.post);
@@ -153,9 +155,15 @@ function board(rs,label){
   $('k3').textContent=st?yen(st):'—';$('k4').textContent=st?yen(rt):'—';
 }
 function chip(r,no,txt){const m=markOf(r,no);return `<span class="chip ${m?'':'no'}">${m?`<em>${esc(m)}</em>`:''}<span class="n">${esc(no)}</span>${txt?esc(txt):''}</span>`}
+const skRow=k=>`<tr class="skip" data-go="r-${esc(k.id)}"><td class="rc"><b class="n">${esc(k.course)}${esc(k.race_no)}R</b><span class="n">${esc(k.post)}</span></td>
+  <td><span class="skipb">見送り</span></td><td>${k.result?`<div class="res3">${k.result.top.map(o=>`<span class="chip no"><span class="n">${esc(o.no)}</span>${o.pop?`<small>(${esc(o.pop)}人)</small>`:''}</span>`).join('')}</div>`:'<span class="ng">結果待ち</span>'}</td><td class="r">—</td></tr>`;
+const skCard=k=>{const pays=Object.entries(k.result?.pays||{}).flatMap(([t,o])=>Object.entries(o).map(([c,y])=>`${esc(t)} ${esc(c)} ${yen(y)}`)).join('　');
+  return `<article class="race skip" id="r-${esc(k.id)}"><div class="rh"><div><h3 class="n">${esc(k.course)} ${esc(k.race_no)}R <span style="font-size:14px;font-weight:400">${esc(k.post)}</span></h3><p>${esc(k.name)}</p></div><span class="stamp wait">見送り</span></div>
+   <div class="cm">${esc(k.reason.replace(/^見送り/,'見送りの理由'))}<br>このレースは予想・買い目なし（回収率の集計にも入りません）。</div>
+   ${k.result?`<div class="cm">結果: ${k.result.top.map(o=>`${esc(o.fin)}着 ${esc(o.no)} ${esc(o.name)}（${esc(o.pop)}番人気）`).join('　')}${pays?`<br>${pays}`:''}</div>`:''}</article>`};
 function list(rs){
-  const s=[...rs].sort(byTime).reverse();
-  $('list').innerHTML=s.length?s.map(r=>{
+  const s=[...rs,...SK.map(k=>({...k,_skip:1}))].sort(byTime).reverse();
+  $('list').innerHTML=s.length?s.map(r=>{if(r._skip)return skRow(r);
     const set=r.status==='settled',hon=(r.picks||[]).find(p=>p.mark==='◎');
     const res=set?`<div class="res3">${r.result.top.slice(0,3).map(o=>chip(r,o.no)).join('')}</div>`:'<span class="ng">結果待ち</span>';
     const roi=set?`<span class="${r.return>0?'ok':'ng'} n">${pc(r.return,r.stake)}</span>`:'';
@@ -248,13 +256,14 @@ function cond(rs){
   $('cond-hint').textContent=keys.length?(mn<50?`※まだ件数が少なく偶然の影響が大きい段階です（1区分50レース以上が目安）。`:''):'';
 }
 function render(){
-  const days=[...new Set(D.races.map(r=>r.date))].sort().reverse();
+  const days=[...new Set([...D.races,...(D.skips||[])].map(r=>r.date))].sort().reverse();
   if(day!=='all'&&!days.includes(day))day=days[0]||'all';
   $('tabs').innerHTML=[...days.map(d=>`<button data-d="${esc(d)}" aria-pressed="${d===day}">${esc(d.slice(5).replace('/','月'))}日</button>`),`<button data-d="all" aria-pressed="${day==='all'}">通算</button>`].join('');
   const rs=day==='all'?D.races:D.races.filter(r=>r.date===day);
   board(rs,day==='all'?'通算':day.slice(5).replace('/','月')+'日');
+  SK=(D.skips||[]).filter(k=>day==='all'||k.date===day);
   periods();CUR=rs;trend();list(rs);
-  $('races').innerHTML=rs.length?[...rs].sort(byTime).reverse().map(card).join(''):'<p class="empty">まだ予想がありません</p>';
+  $('races').innerHTML=rs.length+SK.length?[...rs,...SK.map(k=>({...k,_skip:1}))].sort(byTime).reverse().map(r=>r._skip?skCard(r):card(r)).join(''):'<p class="empty">まだ予想がありません</p>';
   breakdown(rs);cond(rs);
   if(D.updated)$('upd').textContent=' 最終更新: '+D.updated.replace('T',' ').slice(0,16);
 }
