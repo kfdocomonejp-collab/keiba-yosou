@@ -90,10 +90,16 @@ tr.skip td{color:var(--sub);background:light-dark(#f7f6f2,#16171a)}.skipb{displa
 .venue .sub{display:block;font-size:10px;color:#777;font-weight:400;white-space:nowrap;letter-spacing:-.02em}
 .venue .dim{color:#bbb}
 .venue td .bar{display:block;margin-left:auto}
+.models{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 6px}
+.models button{min-height:34px;padding:0 12px;border-radius:17px;border:1px solid #ffffff40;background:transparent;color:#f5f3ec;font:inherit;font-size:13px;cursor:pointer}
+.models button[aria-selected=true]{background:var(--lamp);color:#111;border-color:var(--lamp);font-weight:700}
+.mnote{font-size:12px;opacity:.75;margin:0 0 10px;line-height:1.5}
 </style>
 </head>
 <body>
 <section class="board"><div class="wrap">
+  <div class="models" id="models" role="tablist" aria-label="予想の方式"></div>
+  <p class="mnote" id="mnote"></p>
   <div class="lbl" id="scope">回収率</div>
   <div class="hero"><div class="roi n" id="roi">—</div><div class="pl n" id="pl"></div></div>
   <div class="meter" aria-hidden="true"><i id="bar" style="width:0"></i><s></s></div>
@@ -138,7 +144,10 @@ const pc=(a,b)=>b?Math.round(a/b*100)+'%':'—';
 const EMPTY='<tbody><tr><td class="empty">結果が確定したレースはまだありません</td></tr></tbody>';
 let D={races:[],skips:[]},day=null,CUR=[],SK=[];
 try{day=localStorage.getItem('kb-day')}catch(e){}
-const done=rs=>rs.filter(r=>r.status==='settled');
+const done=rs=>rs.filter(r=>r.status==='settled'&&r.bets.length);
+const MODELS=[['Form 1.0','Codex方式・事前','近5走の着順・着差・人気から上位3頭を決め、単勝1点・馬連2点・3連複1点（各100円）を毎レース記録します。'],['回収指数 2.0','Codex方式・直前','発走7〜2分前のオッズと「回収指数」で、期待値が1を超える組だけを買います（仮想残高100万円の8%÷オッズ）。条件に合わなければ見送り。'],['Claude','旧Claude方式','12/10〜12/23にClaudeが印を付けていた方式（終了）。']];
+let mdl='Form 1.0';try{mdl=localStorage.getItem('kb-model')||mdl}catch(e){}
+let MR=[];
 const byTime=(a,b)=>(a.date+a.post).localeCompare(b.date+b.post);
 const markOf=(r,no)=>(r.picks||[]).find(p=>+p.no===+no)?.mark||'';
 
@@ -167,7 +176,7 @@ const skCard=k=>{const pays=Object.entries(k.result?.pays||{}).flatMap(([t,o])=>
   const sum=k.stake?(k.result?`<div class="sum"><div><span>仮の投資</span><b class="n">${yen(k.stake)}</b></div><div><span>仮の払戻</span><b class="n">${yen(k.return)}</b></div><div><span>仮の回収率</span><b class="n ${k.return>=k.stake?'ok':''}">${pc(k.return,k.stake)}</b></div></div>`
       :`<div class="sum"><div><span>仮の投資</span><b class="n">${yen(k.stake)}</b></div><div><span>点数</span><b class="n">${k.bets.length}点</b></div><div><span>仮の回収率</span><b class="n">—</b></div></div>`):'';
   return `<article class="race skip" id="r-${esc(k.id)}"><div class="rh"><div><h3 class="n">${esc(k.course)} ${esc(k.race_no)}R <span style="font-size:14px;font-weight:400">${esc(k.post)}</span></h3><p>${esc(k.name)}${k.cond?'・'+esc(k.cond):''}</p></div><span class="stamp wait">見送り</span></div>
-   <div class="cm">${esc(k.reason.replace(/^見送り/,'見送りの理由'))}<br>${k.stake?'下の印と買い目は「もし買っていたら」の記録です（実際には買わず、回収率の集計にも入りません）。':'このレースは印を付ける前に見送りました（回収率の集計にも入りません）。'}</div>
+   <div class="cm">${esc(k.reason.replace(/^見送り/,'見送りの理由'))}<br>${k.stake?'下の印と買い目は「もし買っていたら」の記録です（実際には買わず、回収率の集計にも入りません）。':(k.model==='回収指数 2.0'?'回収指数の上位3頭を参考に表示しています。買い目はなく、回収率の集計にも入りません。':'このレースは印を付ける前に見送りました（回収率の集計にも入りません）。')}</div>
    ${pred?`<div class="vs"><div><h4>印（見送り時）</h4>${pred}</div><div><h4>結果</h4>${k.result?k.result.top.map(o=>`<div class="row"><span class="m">${esc(markOf(k,o.no))}</span><span class="u n">${esc(o.no)}</span><span>${esc(o.name)}</span><span class="f n top">${esc(o.fin)}着・${esc(o.pop)}人</span></div>`).join(''):'<div class="row ng">レース後に着順が入ります</div>'}</div></div>`
         :(k.result?`<div class="cm">結果: ${k.result.top.map(o=>`${esc(o.fin)}着 ${esc(o.no)} ${esc(o.name)}（${esc(o.pop)}番人気）`).join('　')}${pays?`<br>${pays}`:''}</div>`:'')}
    ${rows?`<table class="bets"><thead><tr><th>券種</th><th>仮の買い目</th><th class="r">オッズ</th><th class="r">払戻</th></tr></thead><tbody>${rows}</tbody></table>${sum}`:''}</article>`};
@@ -238,13 +247,13 @@ function periods(){
   const P=[['今日',t,t,fmt(t)],['今週',wk,t,`${fmt(wk)}〜（月曜から）`],['今月',mo,t,`${t.getMonth()+1}月1日〜`],
            ['直近1ヶ月',add(m1,1),t,`${fmt(add(m1,1))}〜`],['直近3ヶ月',add(m3,1),t,`${fmt(add(m3,1))}〜`],['全累計',null,null,'記録開始から']];
   $('per').innerHTML=P.map(([nm,a,b,rg])=>{
-    const s=done(D.races).filter(r=>{if(!a)return true;const d=pd(r.date);return d>=a&&d<=b});
+    const s=done(MR).filter(r=>{if(!a)return true;const d=pd(r.date);return d>=a&&d<=b});
     const st=s.reduce((x,r)=>x+r.stake,0),rt=s.reduce((x,r)=>x+r.return,0);
     const v=st?`<div class="v n ${rt>=st?'up':''}">${Math.round(rt/st*100)}<small>%</small></div><div class="pl2 n ${rt<st?'m':''}">${sgn(rt-st)}</div><div class="ct n">${s.length}レース・的中${s.filter(r=>r.return>0).length}</div>`
                :'<div class="v n">—</div><div class="ct">確定レースなし</div>';
     return `<div class="pc ${a?'':'all'}" id="per-${a?nm:'all'}"><h3>${nm}</h3><div class="rg">${esc(rg)}</div>${v}</div>`}).join('');
   const VP=P.filter(x=>['今日','今週','今月','全累計'].includes(x[0]));
-  const all=done(D.races),names=[...new Set(all.map(r=>r.course))];
+  const all=done(MR),names=[...new Set(all.map(r=>r.course))];
   const cnt=n=>all.filter(r=>r.course===n).length;names.sort((a,b)=>cnt(b)-cnt(a));
   const cell=(n,a,b)=>{const s=all.filter(r=>r.course===n&&(!a||(pd(r.date)>=a&&pd(r.date)<=b)));
     if(!s.length)return '<span class="dim">—</span>';
@@ -267,18 +276,25 @@ function cond(rs){
   const mn=keys.length?Math.min(...keys.map(k=>G[k].n)):0;
   $('cond-hint').textContent=keys.length?(mn<50?`※まだ件数が少なく偶然の影響が大きい段階です（1区分50レース以上が目安）。`:''):'';
 }
+const asSkip=r=>({...r,_skip:1,reason:'見送り'+(r.skip_reason?'：'+r.skip_reason:''),result:r.result?{top:r.result.top.slice(0,3),pays:{馬連:r.result.pays?.馬連,'3連複':r.result.pays?.['3連複']}}:null,stake:0});
 function render(){
-  const days=[...new Set([...D.races,...(D.skips||[])].map(r=>r.date))].sort().reverse();
+  if(!MODELS.some(m=>m[0]===mdl))mdl=MODELS[0][0];
+  $('models').innerHTML=MODELS.map(([k,l])=>`<button role="tab" data-m="${esc(k)}" aria-selected="${k===mdl}">${esc(l)}</button>`).join('');
+  $('mnote').textContent=MODELS.find(m=>m[0]===mdl)[2];
+  MR=D.races.filter(r=>(r.model||'Claude')===mdl);
+  const SKA=mdl==='Claude'?(D.skips||[]):[];
+  const days=[...new Set([...MR,...SKA].map(r=>r.date))].sort().reverse();
   if(day!=='all'&&!days.includes(day))day=days[0]||'all';
   $('tabs').innerHTML=[...days.map(d=>`<button data-d="${esc(d)}" aria-pressed="${d===day}">${esc(d.slice(5).replace('/','月'))}日</button>`),`<button data-d="all" aria-pressed="${day==='all'}">通算</button>`].join('');
-  const rs=day==='all'?D.races:D.races.filter(r=>r.date===day);
+  const rs0=day==='all'?MR:MR.filter(r=>r.date===day),rs=rs0.filter(r=>r.bets.length);
   board(rs,day==='all'?'通算':day.slice(5).replace('/','月')+'日');
-  SK=(D.skips||[]).filter(k=>day==='all'||k.date===day);
+  SK=[...SKA.filter(k=>day==='all'||k.date===day),...rs0.filter(r=>!r.bets.length).map(asSkip)];
   periods();CUR=rs;trend();list(rs);skSum();
   $('races').innerHTML=rs.length+SK.length?[...rs,...SK.map(k=>({...k,_skip:1}))].sort(byTime).reverse().map(r=>r._skip?skCard(r):card(r)).join(''):'<p class="empty">まだ予想がありません</p>';
   breakdown(rs);cond(rs);
   if(D.updated)$('upd').textContent=' 最終更新: '+D.updated.replace('T',' ').slice(0,16);
 }
+$('models').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;mdl=b.dataset.m;try{localStorage.setItem('kb-model',mdl)}catch(_){}render()});
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;day=b.dataset.d;try{localStorage.setItem('kb-day',day)}catch(_){}render()});
 $('dims').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;dim=b.dataset.k;try{localStorage.setItem('kb-dim',dim)}catch(_){}cond(CUR)});
 $('list').addEventListener('click',e=>{const tr=e.target.closest('tr[data-go]');if(tr)$(tr.dataset.go)?.scrollIntoView({behavior:'smooth'})});
