@@ -132,7 +132,7 @@ tr.skip td{color:var(--sub);background:light-dark(#f7f6f2,#16171a)}.skipb{displa
   <div class="box"><table id="bytype"></table></div>
   <h2 id="h-mark">印別</h2>
   <div class="box"><table id="bymark"></table></div>
-  <p class="note">回収率＝払戻÷投資。買い目は実際には買っていない仮想の購入です。金額は「事前」と「旧Claude方式」が1点100円、「直前」は仮想残高×8%÷オッズで1点ごとに変わります。オッズは予想した時点のもの、払戻は確定値です。データ元: 地方競馬情報サイト・JRA公式サイト。<span id="upd"></span></p>
+  <p class="note">回収率＝払戻÷投資。買い目は実際には買っていない仮想の購入です。金額は「事前」と「旧Claude方式」が1点100円、「直前」は仮想残高×8%÷オッズで1点ごとに変わります。オッズは予想した時点のもの、払戻は確定オッズでの金額です。取消・除外の馬を含む買い目は返還として投資から除いています。データ元: 地方競馬情報サイト・JRA公式サイト。<span id="upd"></span></p>
 </main>
 <script>
 {
@@ -144,7 +144,7 @@ const pc=(a,b)=>b?Math.round(a/b*100)+'%':'—';
 const EMPTY='<tbody><tr><td class="empty">結果が確定したレースはまだありません</td></tr></tbody>';
 let D={races:[],skips:[]},day=null,CUR=[],SK=[];
 try{day=localStorage.getItem('kb-day')}catch(e){}
-const done=rs=>rs.filter(r=>r.status==='settled'&&r.bets.length);
+const done=rs=>rs.filter(r=>r.status==='settled'&&r.stake>0);
 const MODELS=[['Form 1.0','Codex方式・事前','近5走の着順・着差・人気から上位3頭を決め、単勝1点・馬連2点・3連複1点（各100円）を毎レース記録します。'],['回収指数 2.0','Codex方式・直前','発走7〜2分前のオッズと「回収指数」で、期待値が1を超える組だけを買います（仮想残高100万円の8%÷オッズ）。条件に合わなければ見送り。'],['Claude','旧Claude方式','12/10〜12/23にClaudeが印を付けていた方式（終了）。']];
 let mdl='Form 1.0';try{mdl=localStorage.getItem('kb-model')||mdl}catch(e){}
 let MR=[];
@@ -152,7 +152,7 @@ const byTime=(a,b)=>(a.date+a.post).localeCompare(b.date+b.post);
 const markOf=(r,no)=>(r.picks||[]).find(p=>+p.no===+no)?.mark||'';
 
 function board(rs,label){
-  const s=done(rs),st=s.reduce((a,r)=>a+r.stake,0),rt=s.reduce((a,r)=>a+r.return,0),wait=rs.length-s.length;
+  const s=done(rs),st=s.reduce((a,r)=>a+r.stake,0),rt=s.reduce((a,r)=>a+r.return,0),wait=rs.filter(r=>r.status!=='settled').length;
   $('scope').textContent=`${label}の回収率`+(s.length?`（確定${s.length}レース${wait?`・結果待ち${wait}`:''}）`:wait?`（結果待ち${wait}レース）`:'');
   const roi=st?Math.round(rt/st*100):null;
   $('roi').innerHTML=roi===null?'—':`${roi}<small>%</small>`;
@@ -193,12 +193,12 @@ function list(rs){
     :'<tr><td class="empty" colspan="4">まだ予想がありません</td></tr>';
 }
 function card(r){
-  const set=r.status==='settled',st=r.bets.reduce((a,b)=>a+b.stake,0);
-  const stamp=set?(r.return>0?'<span class="stamp">的中</span>':'<span class="stamp miss">不的中</span>'):'<span class="stamp wait">結果待ち</span>';
+  const set=r.status==='settled',st=r.bets.reduce((a,b)=>a+(b.refund?0:b.stake),0);
+  const stamp=set?(r.return>0?'<span class="stamp">的中</span>':`<span class="stamp miss">${r.stake?'不的中':'返還'}</span>`):'<span class="stamp wait">結果待ち</span>';
   const pred=(r.picks||[]).map(p=>`<div class="row"><span class="m">${esc(p.mark)}</span><span class="u n">${esc(p.no)}</span><span>${esc(p.name)}</span>${p.fin?`<span class="f n ${+p.fin<=3?'top':''}">${esc(p.fin)}着</span>`:`<span class="f n">${p.odds?esc(p.odds)+'倍':''}</span>`}</div>`).join('');
   const res=set?r.result.top.slice(0,5).map(o=>`<div class="row"><span class="m">${esc(markOf(r,o.no))}</span><span class="u n">${esc(o.no)}</span><span>${esc(o.name)}</span><span class="f n ${+o.fin<=3?'top':''}">${esc(o.fin)}着・${esc(o.pop)}人</span></div>`).join('')
              :'<div class="row ng">レース後に着順が入ります</div>';
-  const rows=r.bets.map(b=>`<tr class="${b.hit?'hit':''}"><td>${esc(b.type)}</td><td class="n">${esc(b.combo)}</td><td class="r n">${yen(b.stake)}</td><td class="r n">${b.odds?esc(b.odds)+'倍':''}</td><td class="r n">${set?(b.hit?yen(b.payout):'—'):''}</td></tr>`).join('');
+  const rows=r.bets.map(b=>`<tr class="${b.hit?'hit':''}"><td>${esc(b.type)}</td><td class="n">${esc(b.combo)}</td><td class="r n">${yen(b.stake)}</td><td class="r n">${b.odds?esc(b.odds)+'倍':''}</td><td class="r n">${set?(b.refund?'返還':b.hit?yen(b.payout):'—'):''}</td></tr>`).join('');
   const sum=set?`<div class="sum"><div><span>投資</span><b class="n">${yen(r.stake)}</b></div><div><span>払戻</span><b class="n">${yen(r.return)}</b></div><div><span>回収率</span><b class="n ${r.return>0?'ok':''}">${pc(r.return,r.stake)}</b></div></div>`
                :`<div class="sum"><div><span>投資予定</span><b class="n">${yen(st)}</b></div><div><span>点数</span><b class="n">${r.bets.length}点</b></div><div><span>回収率</span><b class="n">—</b></div></div>`;
   return `<article class="race" id="r-${esc(r.id)}"><div class="rh"><div><h3 class="n">${esc(r.course)} ${esc(r.race_no)}R <span style="font-size:14px;font-weight:400">${esc(r.post)}</span></h3><p>${esc(r.name)}・${esc(r.cond)}</p></div>${stamp}</div>
@@ -229,7 +229,7 @@ const trendRO=new ResizeObserver(trend);trendRO.observe($('trend'));
 function table(el,head,rows){$(el).innerHTML=rows.length?`<thead><tr>${head.map((h,i)=>`<th class="${i?'r':''}">${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map((c,i)=>`<td class="${i?'r n':''}">${c}</td>`).join('')}</tr>`).join('')}</tbody>`:EMPTY}
 function breakdown(rs){
   const s=done(rs),T={},C={},M={};
-  s.forEach(r=>{r.bets.forEach(b=>{const t=T[b.type]??={n:0,h:0,st:0,rt:0};t.n++;t.h+=b.hit?1:0;t.st+=b.stake;t.rt+=b.payout||0});
+  s.forEach(r=>{r.bets.filter(b=>!b.refund).forEach(b=>{const t=T[b.type]??={n:0,h:0,st:0,rt:0};t.n++;t.h+=b.hit?1:0;t.st+=b.stake;t.rt+=b.payout||0});
     const c=C[r.course]??={n:0,h:0,st:0,rt:0};c.n++;c.h+=r.return>0;c.st+=r.stake;c.rt+=r.return;
     (r.picks||[]).forEach(p=>{if(!/^\d+$/.test(p.fin||''))return;const m=M[p.mark]??={n:0,w:0,b:0,t:0};m.n++;m.w+=+p.fin===1;m.b+=+p.fin<=2;m.t+=+p.fin<=3})});
   table('bytype',['券種','的中','投資','払戻','回収率'],Object.entries(T).map(([k,t])=>[esc(k),`${t.h}/${t.n}`,yen(t.st),yen(t.rt),`<b class="${t.rt>=t.st?'ok':''}">${pc(t.rt,t.st)}</b>`]));
