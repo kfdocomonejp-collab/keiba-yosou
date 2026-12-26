@@ -132,7 +132,7 @@ tr.skip td{color:var(--sub);background:light-dark(#f7f6f2,#16171a)}.skipb{displa
   <div class="box"><table id="bytype"></table></div>
   <h2 id="h-mark">印別</h2>
   <div class="box"><table id="bymark"></table></div>
-  <p class="note">回収率＝払戻÷投資。買い目は全て1点100円で買ったものとして集計しています（実際の購入額とは別）。オッズは予想した時点のもの、払戻は確定値です。データ元: 地方競馬情報サイト・JRA公式サイト。<span id="upd"></span></p>
+  <p class="note">回収率＝払戻÷投資。買い目は実際には買っていない仮想の購入です。金額は「事前」と「旧Claude方式」が1点100円、「直前」は仮想残高×8%÷オッズで1点ごとに変わります。オッズは予想した時点のもの、払戻は確定値です。データ元: 地方競馬情報サイト・JRA公式サイト。<span id="upd"></span></p>
 </main>
 <script>
 {
@@ -198,13 +198,13 @@ function card(r){
   const pred=(r.picks||[]).map(p=>`<div class="row"><span class="m">${esc(p.mark)}</span><span class="u n">${esc(p.no)}</span><span>${esc(p.name)}</span>${p.fin?`<span class="f n ${+p.fin<=3?'top':''}">${esc(p.fin)}着</span>`:`<span class="f n">${p.odds?esc(p.odds)+'倍':''}</span>`}</div>`).join('');
   const res=set?r.result.top.slice(0,5).map(o=>`<div class="row"><span class="m">${esc(markOf(r,o.no))}</span><span class="u n">${esc(o.no)}</span><span>${esc(o.name)}</span><span class="f n ${+o.fin<=3?'top':''}">${esc(o.fin)}着・${esc(o.pop)}人</span></div>`).join('')
              :'<div class="row ng">レース後に着順が入ります</div>';
-  const rows=r.bets.map(b=>`<tr class="${b.hit?'hit':''}"><td>${esc(b.type)}</td><td class="n">${esc(b.combo)}</td><td class="r n">${b.odds?esc(b.odds)+'倍':''}</td><td class="r n">${set?(b.hit?yen(b.payout):'—'):''}</td></tr>`).join('');
+  const rows=r.bets.map(b=>`<tr class="${b.hit?'hit':''}"><td>${esc(b.type)}</td><td class="n">${esc(b.combo)}</td><td class="r n">${yen(b.stake)}</td><td class="r n">${b.odds?esc(b.odds)+'倍':''}</td><td class="r n">${set?(b.hit?yen(b.payout):'—'):''}</td></tr>`).join('');
   const sum=set?`<div class="sum"><div><span>投資</span><b class="n">${yen(r.stake)}</b></div><div><span>払戻</span><b class="n">${yen(r.return)}</b></div><div><span>回収率</span><b class="n ${r.return>0?'ok':''}">${pc(r.return,r.stake)}</b></div></div>`
                :`<div class="sum"><div><span>投資予定</span><b class="n">${yen(st)}</b></div><div><span>点数</span><b class="n">${r.bets.length}点</b></div><div><span>回収率</span><b class="n">—</b></div></div>`;
   return `<article class="race" id="r-${esc(r.id)}"><div class="rh"><div><h3 class="n">${esc(r.course)} ${esc(r.race_no)}R <span style="font-size:14px;font-weight:400">${esc(r.post)}</span></h3><p>${esc(r.name)}・${esc(r.cond)}</p></div>${stamp}</div>
    <div class="vs"><div><h4>予想</h4>${pred}</div><div><h4>結果</h4>${res}</div></div>
    ${r.comment?`<div class="cm">${esc(r.comment)}</div>`:''}
-   <table class="bets"><thead><tr><th>券種</th><th>買い目</th><th class="r">オッズ</th><th class="r">払戻</th></tr></thead><tbody>${rows}</tbody></table>${sum}</article>`;
+   <table class="bets"><thead><tr><th>券種</th><th>買い目</th><th class="r">金額</th><th class="r">オッズ</th><th class="r">払戻</th></tr></thead><tbody>${rows}</tbody></table>${sum}</article>`;
 }
 function trend(){
   const s=$('trend'),W=s.clientWidth,H=s.clientHeight;if(!W)return;
